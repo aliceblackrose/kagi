@@ -46,7 +46,7 @@ The catalog covers the 52 flags in the [Discord permission reference](https://do
 
 ## Authorization engine
 
-The engine evaluates application-specific permission nodes from composable providers. Native Discord permission checks remain a separate operation.
+The engine evaluates application-specific permission nodes from composable providers. Native Discord permission checks remain a separate trust domain; the Discord authorizer can combine both in one request.
 
 ```go
 import (
@@ -88,11 +88,52 @@ This means a narrower scoped allow can override a broader deny; a deny is not an
 
 Scopes use a platform/guild/channel hierarchy; a channel scope requires a guild. Direct-message checks currently use platform scope. An authenticated subject and a platform are required for requests. The caller is responsible for authenticating the subject, supplying trusted role membership, and enforcing Discord's native permission checks.
 
+## Combined Discord authorization
+
+Use `discord.Authorizer` when a command needs both native Discord permissions
+and application-specific permissions. It consumes an already-effective member
+permission mask supplied by a trusted caller; it never grants native permissions
+from application providers.
+
+```go
+import "github.com/aliceblackrose/kagi/adapter/discord"
+
+// subject, scope and engine are created as in the authorization example.
+// scope must be a Discord guild/channel scope; effectiveMask comes from the
+// authenticated Discord member interaction, NOT the bot's app permissions.
+native, err := discord.NewEffectivePermissions(subject.ID, scope, effectiveMask)
+if err != nil {
+    return err
+}
+request := discord.Request{
+    Subject: subject,
+    Scope:   scope,
+    Native:  &native,
+}
+auth := discord.NewAuthorizer(engine)
+allowed, err := auth.HasAll(ctx, request, discord.BanMembers, "moderation.ban")
+```
+
+The authorizer supports `Check`, `CheckAll`, `Has`, `HasAll`, and `HasAny`.
+Native evidence is bound to the subject and exact scope. A mismatch fails closed.
+A missing mask is not the same as a zero mask: missing evidence is denied with
+`NativeUnavailable`, an absent known bit with `NativeDenied`, and an unknown
+node with `NativeUnknown`. Native decisions do not have a matched application
+grant or provider index. Native-only requests do not resolve application providers.
+Mixed requests fail closed on any application provider error, including HasAny.
+
+The adapter does not expand Administrator, compute channel overwrites, check role
+hierarchy, or authenticate the supplied evidence. The caller must supply a trusted
+effective mask for the correct subject and scope, and enforce other Discord
+constraints (including bot permissions and target-role hierarchy) separately.
+Never build evidence from untrusted user input. DMs have no guild member mask;
+use nil Native and platform scope for those requests.
+
 ## Layout
 
 - Root package: nodes, grants, scopes, provider interface and authorization engine.
 - `provider/memory`: concurrent in-memory user and guild-role grants.
-- `adapter/discord`: native flag catalog, bidirectional conversion and decimal serialization.
+- `adapter/discord`: native flag catalog, conversion, decimal serialization and mixed authorization.
 
 ## Development
 
@@ -105,7 +146,8 @@ go test -fuzz=FuzzRoundTrip -fuzztime=10s ./adapter/discord
 
 ## Roadmap
 
-- Additional storage providers and native permission integration helpers.
+- Persistent storage providers.
+- Optional Discord effective-permission calculation (separate from the codec and bridge).
 - Optional integration with Kitsune's command authorization interface.
 
 The API is experimental. See the existing LICENSE for licensing terms.
