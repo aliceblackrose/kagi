@@ -174,6 +174,8 @@ go fmt ./...
 go vet ./...
 go test -race ./...
 go test -fuzz=FuzzRoundTrip -fuzztime=10s ./adapter/discord
+go test -fuzz=FuzzAuthorizationBoundary -fuzztime=10s .
+go test -bench=. -benchmem ./...
 ```
 
 ## Roadmap
@@ -182,4 +184,4 @@ go test -fuzz=FuzzRoundTrip -fuzztime=10s ./adapter/discord
 - Optional Discord effective-permission calculation (separate from the codec and bridge).
 - Optional integration with Kitsune's command authorization interface.
 
-The API is experimental. See the existing LICENSE for licensing terms.
+The API is experimental. Before v1, verify cross-platform durability and the combined Kitsune embedding integration, review security assumptions, and establish semantic-version compatibility policy. See the existing LICENSE for licensing terms.
