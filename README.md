@@ -67,6 +67,29 @@ These defaults are not a replacement for runtime authorization. To check
 trusted effective permissions with Kagi's authorizer, use
 `NewEffectivePermissionsFromSet(subject.ID, scope, received)`.
 
+For configuration supplied as strings, use `PermissionsFromNames(names...)`.
+For Kitsune, use `permissions.Names()` to expand a set into
+`.RequiresNodes(permissions.Names()...)`. For trusted DiscordGo interaction
+evidence, `NewEffectivePermissionsFromDiscordGo(userID, scope, member.Permissions)`
+binds the SDK field directly without casts.
+
+Channel overwrite construction also uses named permissions:
+
+```go
+overwrite, err := discord.NewOverwrite(
+    discord.MustPermissions(discord.ViewChannel, discord.SendMessages),
+    discord.MustPermissions(discord.ManageMessages),
+)
+if err != nil {
+    return err
+}
+allow, deny, err := overwrite.DiscordGo()
+// Pass allow and deny to DiscordGo's ChannelPermissionSet after checking err.
+```
+
+An overlapping allow/deny set is rejected. The library converts the fields,
+not the Discord network request itself.
+
 ## Low-level Discord codec
 
 ```go

@@ -23,6 +23,15 @@ func NewPermissions(nodes ...kagi.Node) (Permissions, error) {
 	return Permissions{mask: mask}, err
 }
 
+// PermissionsFromNames constructs a set from string-based configuration.
+func PermissionsFromNames(names ...string) (Permissions, error) {
+	nodes := make([]kagi.Node, len(names))
+	for i, name := range names {
+		nodes[i] = kagi.Node(name)
+	}
+	return NewPermissions(nodes...)
+}
+
 // MustPermissions is for statically known nodes only. It panics on invalid input.
 func MustPermissions(nodes ...kagi.Node) Permissions {
 	p, err := NewPermissions(nodes...)
@@ -54,6 +63,16 @@ func ParsePermissions(raw string) (Permissions, error) {
 func (p Permissions) Nodes() []kagi.Node {
 	nodes, _ := Decode(p.mask)
 	return nodes
+}
+
+// Names returns native permission names for string-based command APIs.
+func (p Permissions) Names() []string {
+	nodes := p.Nodes()
+	names := make([]string, len(nodes))
+	for i, node := range nodes {
+		names[i] = string(node)
+	}
+	return names
 }
 
 // HasUnknown reports whether the value contains flags not in the catalog.

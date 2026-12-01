@@ -37,6 +37,16 @@ func NewEffectivePermissions(subjectID string, scope kagi.Scope, mask uint64) (E
 	return NewEffectivePermissionsFromSet(subjectID, scope, FromMask(mask))
 }
 
+// NewEffectivePermissionsFromDiscordGo binds a trusted member.Permissions
+// value directly, without a manual integer conversion.
+func NewEffectivePermissionsFromDiscordGo(subjectID string, scope kagi.Scope, mask int64) (EffectivePermissions, error) {
+	p, err := FromDiscordGo(mask)
+	if err != nil {
+		return EffectivePermissions{}, err
+	}
+	return NewEffectivePermissionsFromSet(subjectID, scope, p)
+}
+
 // NewEffectivePermissionsFromSet binds a permission set obtained from a trusted
 // effective member snapshot. A constructed set is not proof of authorization.
 func NewEffectivePermissionsFromSet(subjectID string, scope kagi.Scope, permissions Permissions) (EffectivePermissions, error) {
