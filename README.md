@@ -44,9 +44,54 @@ The catalog covers the 52 flags in the [Discord permission reference](https://do
 
 **Raw vs. effective permissions:** this codec does not expand Administrator, calculate guild roles, resolve channel overwrites, enforce role hierarchy, handle timeouts or check bot permissions. Pass a trusted effective mask from the platform when appropriate. A raw mask alone does not prove a Discord operation is allowed. Keep native Discord permissions separate from application grants.
 
+## Authorization engine
+
+The engine evaluates application-specific permission nodes from composable providers. Native Discord permission checks remain a separate operation.
+
+```go
+import (
+    "context"
+    "github.com/aliceblackrose/kagi"
+    "github.com/aliceblackrose/kagi/provider/memory"
+)
+
+store := memory.New()
+if err := store.SetUser("discord", "user-id",
+    kagi.Grant{Node: "moderation.*", Effect: kagi.Allow},
+    kagi.Grant{Node: "moderation.ban", Effect: kagi.Deny},
+); err != nil {
+    return err
+}
+
+engine := kagi.New(store)
+subject := kagi.Subject{ID: "user-id"}
+scope := kagi.Scope{Platform: "discord", GuildID: "guild-id"}
+decision, err := engine.Check(context.Background(), subject, scope, "moderation.ban")
+// decision.Allowed == false; decision.Effect == kagi.Deny
+```
+
+### Resolution policy
+
+1. The most specific applicable scope wins: channel, guild, platform, global.
+2. Within a scope, an exact node beats wildcard patterns.
+3. The longest matching wildcard prefix wins.
+4. Deny wins equally specific conflicts, independent of provider order.
+5. No matching grant means deny. Unset is a decision state, not a stored grant.
+
+This means a narrower scoped allow can override a broader deny; a deny is not an absolute veto across all scopes. Provider order breaks identical ties for explanation only. Use concrete permission nodes for requests. The reserved `discord` namespace is never authorized by application grants, including global wildcards. Check trusted native masks separately; neither Discord administrator nor application grants imply the other's permissions.
+
+`CheckAll`, `HasAll`, and `HasAny` resolve each provider once per batch. Empty all/any requests are true/false respectively after validation. Invalid grants, invalid requests, provider errors, and cancellation fail closed. Providers should be concurrency-safe and honor context cancellation. A batch does not guarantee a transaction across providers.
+
+### In-memory provider
+
+`memory.Store` supports atomic replacement/removal of user and role grants with `SetUser(platform, id, grants...)` and `SetRole(platform, guild, id, grants...)`. An empty grant list deletes the assignment. Role memberships are supplied by the caller through trusted `Subject.Roles`; role grants cannot escape their guild and user grants cannot escape their platform. Assignment scope raises the minimum effective scope of a stored grant. The store is concurrency-safe and does not persist data.
+
+Scopes use a platform/guild/channel hierarchy; a channel scope requires a guild. Direct-message checks currently use platform scope. An authenticated subject and a platform are required for requests. The caller is responsible for authenticating the subject, supplying trusted role membership, and enforcing Discord's native permission checks.
+
 ## Layout
 
-- Root package: node syntax, validation and matching.
+- Root package: nodes, grants, scopes, provider interface and authorization engine.
+- `provider/memory`: concurrent in-memory user and guild-role grants.
 - `adapter/discord`: native flag catalog, bidirectional conversion and decimal serialization.
 
 ## Development
@@ -60,8 +105,7 @@ go test -fuzz=FuzzRoundTrip -fuzztime=10s ./adapter/discord
 
 ## Roadmap
 
-- Explicit allow/deny grants, scopes, composable providers and deterministic decisions.
-- In-memory provider and authorization explanations.
+- Additional storage providers and native permission integration helpers.
 - Optional integration with Kitsune's command authorization interface.
 
 The API is experimental. See the existing LICENSE for licensing terms.
