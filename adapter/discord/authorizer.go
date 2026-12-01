@@ -34,13 +34,29 @@ type EffectivePermissions struct {
 // NewEffectivePermissions binds a trusted effective mask to a guild context.
 // A zero mask is valid evidence, distinct from missing evidence.
 func NewEffectivePermissions(subjectID string, scope kagi.Scope, mask uint64) (EffectivePermissions, error) {
+	return NewEffectivePermissionsFromSet(subjectID, scope, FromMask(mask))
+}
+
+// NewEffectivePermissionsFromDiscordGo binds a trusted member.Permissions
+// value directly, without a manual integer conversion.
+func NewEffectivePermissionsFromDiscordGo(subjectID string, scope kagi.Scope, mask int64) (EffectivePermissions, error) {
+	p, err := FromDiscordGo(mask)
+	if err != nil {
+		return EffectivePermissions{}, err
+	}
+	return NewEffectivePermissionsFromSet(subjectID, scope, p)
+}
+
+// NewEffectivePermissionsFromSet binds a permission set obtained from a trusted
+// effective member snapshot. A constructed set is not proof of authorization.
+func NewEffectivePermissionsFromSet(subjectID string, scope kagi.Scope, permissions Permissions) (EffectivePermissions, error) {
 	if subjectID == "" {
 		return EffectivePermissions{}, kagi.ErrInvalidSubject
 	}
 	if scope.Validate() != nil || scope.Platform != "discord" || scope.GuildID == "" {
 		return EffectivePermissions{}, kagi.ErrInvalidScope
 	}
-	return EffectivePermissions{subjectID: subjectID, scope: scope, mask: mask}, nil
+	return EffectivePermissions{subjectID: subjectID, scope: scope, mask: permissions.Mask()}, nil
 }
 
 // Request contains the authenticated caller and their exact Discord context.

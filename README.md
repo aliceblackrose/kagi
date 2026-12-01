@@ -20,7 +20,77 @@ Nodes are case-sensitive, lowercase ASCII segments separated by dots. Segments p
 
 Matching is syntactic, **not authorization**: the caller must establish that a grant is trusted. In particular, an application wildcard must not be used as proof of native Discord privileges.
 
-## Discord codec
+## Discord permissions without bitfields
+
+Use permission names throughout your application. Kagi converts the set to the
+representation required by Discord, DiscordGo, JSON or an OAuth installation URL.
+
+```go
+import "github.com/aliceblackrose/kagi/adapter/discord"
+
+permissions := discord.MustPermissions(
+    discord.ViewChannel,
+    discord.SendMessages,
+    discord.ManageMessages,
+)
+
+permissions.Has(discord.SendMessages) // true
+permissions.HasAll(discord.ViewChannel, discord.SendMessages)
+nodes := permissions.Nodes()
+
+// From a trusted DiscordGo member or role:
+received, err := discord.FromDiscordGo(member.Permissions)
+
+// For DiscordGo role creation/editing:
+rolePermissions, err := permissions.DiscordGoPtr()
+
+// For slash-command registration:
+defaults, err := discord.DefaultMemberPermissions(discord.ManageMessages)
+
+// OAuth bot invite URL:
+invite, err := permissions.InviteURL(applicationID)
+```
+
+Use `NewPermissions` rather than `MustPermissions` for dynamic or untrusted node
+names. Handle errors from the conversion helpers. `Permissions` automatically
+marshals to and unmarshals from Discord's quoted decimal permission strings.
+`With` and `Without` return new sets without modifying the original.
+`Union` and `Intersection` also preserve unknown incoming flags where applicable.
+Native nodes are untyped string constants, usable directly with both Kagi and
+Kitsune's `.RequiresNodes(discord.BanMembers, "moderation.ban")` method. Code
+that relied on inferred constant type `kagi.Node` should explicitly declare
+that type, e.g. `var node kagi.Node = discord.BanMembers`.
+
+`DefaultMemberPermissions()` with no nodes returns a non-nil zero pointer;
+leave the DiscordGo field nil when no native default restriction is intended.
+These defaults are not a replacement for runtime authorization. To check
+trusted effective permissions with Kagi's authorizer, use
+`NewEffectivePermissionsFromSet(subject.ID, scope, received)`.
+
+For configuration supplied as strings, use `PermissionsFromNames(names...)`.
+For Kitsune, use `permissions.Names()` to expand a set into
+`.RequiresNodes(permissions.Names()...)`. For trusted DiscordGo interaction
+evidence, `NewEffectivePermissionsFromDiscordGo(userID, scope, member.Permissions)`
+binds the SDK field directly without casts.
+
+Channel overwrite construction also uses named permissions:
+
+```go
+overwrite, err := discord.NewOverwrite(
+    discord.MustPermissions(discord.ViewChannel, discord.SendMessages),
+    discord.MustPermissions(discord.ManageMessages),
+)
+if err != nil {
+    return err
+}
+allow, deny, err := overwrite.DiscordGo()
+// Pass allow and deny to DiscordGo's ChannelPermissionSet after checking err.
+```
+
+An overlapping allow/deny set is rejected. The library converts the fields,
+not the Discord network request itself.
+
+## Low-level Discord codec
 
 ```go
 import "github.com/aliceblackrose/kagi/adapter/discord"
