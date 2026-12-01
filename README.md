@@ -129,10 +129,42 @@ constraints (including bot permissions and target-role hierarchy) separately.
 Never build evidence from untrusted user input. DMs have no guild member mask;
 use nil Native and platform scope for those requests.
 
+## Persistent storage
+
+```go
+import "github.com/aliceblackrose/kagi/provider/jsonfile"
+
+store, err := jsonfile.Open("permissions.json")
+if err != nil {
+    return err
+}
+engine := kagi.New(store)
+```
+
+The file provider implements the same SetUser/SetRole and Resolve contract as
+the memory provider. It loads a versioned JSON snapshot, rejects malformed or
+unsupported files, validates changes before writing, flushes a temporary file
+and replaces the destination before publishing a new reader snapshot. A missing
+file starts empty. Keep a single open writer per trusted path, create its parent
+directory first, and back up the file. External edits, multi-process locking and
+live reload are unsupported. Rename is atomic on typical local Unix filesystems;
+non-Unix systems may not guarantee atomic replacement. Directory fsync and
+power-loss durability are not guaranteed. Grant effects are numeric (1 allow,
+2 deny); do not edit files while the store is open.
+
+## Command framework integration
+
+`discord.Authorizer.AuthorizeDiscord` exposes a primitive-typed method for
+command frameworks without importing their packages. It accepts trusted user,
+guild, channel, role IDs and a nullable effective mask, plus required node
+strings. It requires every node. The optional mask distinguishes a missing
+member from a member with zero permissions.
+
 ## Layout
 
 - Root package: nodes, grants, scopes, provider interface and authorization engine.
 - `provider/memory`: concurrent in-memory user and guild-role grants.
+- `provider/jsonfile`: persistent single-writer JSON snapshots.
 - `adapter/discord`: native flag catalog, conversion, decimal serialization and mixed authorization.
 
 ## Development
@@ -146,7 +178,7 @@ go test -fuzz=FuzzRoundTrip -fuzztime=10s ./adapter/discord
 
 ## Roadmap
 
-- Persistent storage providers.
+- Optional database providers and stronger durability guarantees.
 - Optional Discord effective-permission calculation (separate from the codec and bridge).
 - Optional integration with Kitsune's command authorization interface.
 
